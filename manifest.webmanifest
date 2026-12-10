@@ -1,0 +1,27 @@
+{
+  "id": "./",
+  "name": "V.E.S.P.E.R. — Personal Command System",
+  "short_name": "VESPER",
+  "description": "V.E.S.P.E.R.: مساعد شخصي بالصوت والشات — أوامر، أجندة، مهام ومؤقتات بالذكاء الاصطناعي. Voice & chat personal command system.",
+  "start_url": "./?source=pwa",
+  "scope": "./",
+  "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
+  "orientation": "any",
+  "background_color": "#050a1c",
+  "theme_color": "#050a1c",
+  "lang": "ar",
+  "dir": "rtl",
+  "categories": ["productivity", "utilities", "personalization"],
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "maskable-192.png", "sizes": "192x192", "type": "image/png", "purpose": "maskable" },
+    { "src": "maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "محادثة", "short_name": "Chat", "url": "./?mode=chat", "icons": [{ "src": "icon-192.png", "sizes": "192x192" }] },
+    { "name": "محادثة صوتية", "short_name": "Voice", "url": "./?mode=voice", "icons": [{ "src": "icon-192.png", "sizes": "192x192" }] },
+    { "name": "الأجندة", "short_name": "Agenda", "url": "./?mode=plan", "icons": [{ "src": "icon-192.png", "sizes": "192x192" }] }
+  ]
+}
