@@ -2510,6 +2510,7 @@ callGrok=async function(messages,retried,onDelta){
     finally{cfg.model=base;useTools=wasTools}}
   for(let round=0;round<3;round++){
     const order=routeOrder();let any=false;
+    if(!rateErr&&order.every(m=>(cool[m]||0)>Date.now()))order.forEach(m=>delete cool[m]);
     for(const m of order){
       if((cool[m]||0)>Date.now())continue;any=true;
       try{let r;
@@ -2519,7 +2520,7 @@ callGrok=async function(messages,retried,onDelta){
         if(isEmpty(r)){cool[m]=Date.now()+15000;skipped=skipped||m;continue}
         lastUsed=m;if(skipped&&skipped!==m)addMsg("sys",(ar?"النموذج "+skipped+" مردّش، كملت بـ ":"Model "+skipped+" failed, continued with ")+m);return r}
       catch(e){err=e;const s=String(e.message);
-        if(fatal(s))throw e;
+        if(fatal(s)||TOO_LONG.test(s))throw e;
         if(/\[429\]/.test(s)){const w=(s.match(/try again in ([\d.]+)s/i)||[])[1];cool[m]=Date.now()+Math.min(60,+w||15)*1000+300;rateErr=e;skipped=skipped||m;continue}
         if(/\[404\]/.test(s)){cool[m]=Date.now()+6e5;skipped=skipped||m;continue}
         if(/\[5\d\d\]/.test(s)){cool[m]=Date.now()+30000;skipped=skipped||m;continue}
@@ -2530,6 +2531,26 @@ callGrok=async function(messages,retried,onDelta){
     if(!any||soon>0){if(rateErr&&soon>0&&soon<25000&&round<2){addMsg("sys",ar?"كل النماذج وصلت للحد لحظة، هستنى "+Math.ceil(soon/1000)+" ثانية":"All models are rate limited, waiting "+Math.ceil(soon/1000)+"s");await sleep(soon+300);continue}}
     break}
   if(err)throw err;throw new Error(ar?"مفيش نموذج متاح دلوقتي، جرّب بعد شوية":"No model is available right now")};
+/* ===== لو الكلام أطول من سعة النموذج: اختصر القديم وجرّب تاني ===== */
+const TOO_LONG=/\[413\]|reduce the length|request too large|context.{0,12}(length|window)|maximum context|too many tokens|too long/i;
+function fitMsgs(msgs,max){
+  const size=m=>(typeof m.content==="string"?m.content.length:0)+(m.tool_calls?JSON.stringify(m.tool_calls).length:0);
+  const sys=msgs.filter(m=>m.role==="system");let rest=msgs.filter(m=>m.role!=="system");
+  const total=()=>rest.reduce((n,m)=>n+size(m),0);
+  while(total()>max){const i=rest.findIndex((m,k)=>k>0&&m.role==="user");if(i<0)break;rest=rest.slice(i)}
+  for(let cap=max;total()>max&&cap>=500;cap=Math.floor(cap/2))
+    rest=rest.map(m=>typeof m.content==="string"&&m.content.length>cap?{...m,content:m.content.slice(0,Math.floor(cap*.75))+"\n[... cut because it is too long ...]\n"+m.content.slice(-Math.floor(cap*.25))}:m);
+  return[...sys,...rest];
+}
+const _cgFit=callGrok;
+callGrok=async function(messages,retried,onDelta){
+  for(const max of[Infinity,20000,10000,5000]){
+    try{const r=await _cgFit(max===Infinity?messages:fitMsgs(messages,max),retried,onDelta);
+      if(max!==Infinity)addMsg("sys",cfg.lang==="ar"?"الكلام كان طويل، فبعت للنموذج نسخة مختصرة منه.":"The conversation was too long, so a shortened copy was sent.");return r}
+    catch(e){if(!TOO_LONG.test(String(e.message)))throw e}
+  }
+  throw new Error(cfg.lang==="ar"?"الرسالة أطول من سعة النموذج. امسح المحادثة أو ابعت جزء أصغر.":"Too long for the model. Clear the chat or send a smaller part.");
+};
 function modelsPrompt(){if(provId()!=="groq"||!cfg.autoModel)return"";
   return" The app automatically picks the best AI model for each request and falls back to another one on rate limits. Order by task (best first): "+MG.slice(0,4).map(([l,ms])=>l[0]+": "+ms.join(" > ")).join(" | ")+". Model used last: "+(lastUsed||cfg.model)+". If the user asks about models, call list_models."}
 Object.assign(TOOLS,{list_models:{desc:"List the AI models by task category (best first), which ones are available for the user's key, the one used last, and which are cooling down after a rate limit. Models are chosen automatically per request.",params:obj({}),risk:"safe",
