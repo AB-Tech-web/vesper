@@ -1,5 +1,5 @@
 /* V.E.S.P.E.R. service worker: يخلّي التطبيق يفتح بسرعة وحتى من غير نت (الواجهة بس) */
-const V = "vesper-v4";
+const V = "vesper-v5";
 const SHELL = ["./", "index.html", "manifest.webmanifest", "icon-192.png", "icon-512.png", "favicon-32.png"];
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(V).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
