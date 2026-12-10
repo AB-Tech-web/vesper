@@ -716,6 +716,21 @@ body #capU:empty,body #capB:empty{display:none}
 .cbar{direction:ltr;display:flex;align-items:center;gap:8px}.cbar .grow{flex:1}
 #chatView .cbar .at,#chatView .cbar .send{width:40px;height:40px;flex:none}
 #chEmpty{bottom:160px}
+
+/* ===== سجل المحادثات ===== */
+#hist{position:fixed;inset:0;z-index:200;background:rgba(0,0,0,.55);display:flex;justify-content:flex-start;direction:ltr}
+#hist[hidden]{display:none}
+#hist aside{width:min(86vw,340px);height:100%;display:flex;flex-direction:column;gap:10px;padding:calc(14px + env(safe-area-inset-top)) 14px calc(14px + env(safe-area-inset-bottom));background:rgb(var(--bgr));border-right:1px solid var(--line)}
+.hhead{display:flex;justify-content:space-between;align-items:center}
+#hist button{font:inherit;color:var(--text);background:transparent;border:0;box-shadow:none;cursor:pointer}
+#hist .hnew{border:1px solid rgba(var(--sr),.5);border-radius:999px;padding:10px}
+#hist input{width:100%;padding:10px 16px;border-radius:999px;border:1px solid var(--line);background:rgba(255,255,255,.05);color:var(--text);font:inherit}
+.hlist{flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:4px}.hlist p{text-align:center;color:var(--dim)}
+.hrow{display:flex;align-items:center;gap:4px;border-radius:14px}.hrow:hover,.hrow.on{background:rgba(var(--sr),.14)}
+#hist .hopen{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;text-align:start;padding:8px 12px}
+.hopen span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.hopen small{color:var(--dim);font-size:.68rem}
+#hist .hx{flex:none;width:34px;height:34px;padding:0;border-radius:50%;font-size:1.2rem;color:var(--dim)}
+@media(max-width:480px){#chatView .vh b{display:none}}
 </style>
 </head>
 <body data-s="stopped" data-mode="home">
@@ -2700,6 +2715,72 @@ $("title").textContent = brand(cfg.name); document.title = cfg.name + " | فيس
 renderLog();
 checkMic().then(st => { if (st !== "denied" && localStorage.getItem("v_on") !== "0") startRec(); });   // الميكروفون يفضل شغال دايماً
 applyAll(); route();
+
+/* ===== سجل المحادثات (محفوظ على الجهاز بس) ===== */
+(function(){
+  const KEY="v_chats",CUR="v_chat_id",chat=$("chat");
+  const read=k=>{try{return localStorage.getItem(k)}catch{return null}};
+  let list=[];try{list=JSON.parse(read(KEY))||[]}catch{}
+  let cur=read(CUR)||"",timer=0,loading=false;
+  const ar=()=>cfg.lang==="ar";
+  function persist(){
+    for(;;){
+      try{localStorage.setItem(KEY,JSON.stringify(list));localStorage.setItem(CUR,cur);return}
+      catch{if(list.length<2){toast(ar()?"مساحة الحفظ مليانة":"Storage is full");return}list.pop()}
+    }
+  }
+  const slim=h=>h.slice(-16).map(m=>typeof m.content==="string"&&m.content.length>12000?{...m,content:m.content.slice(0,12000)}:m);
+  function save(){
+    clearTimeout(timer);timer=0;
+    const msgs=[...chat.querySelectorAll(".msg.user,.msg.bot:not(.typing)")].map(d=>({r:d.classList.contains("user")?"user":"bot",t:d._raw||"",a:[...d.querySelectorAll(".matts .att")].map(x=>x.title),h:(d.querySelector(".mt")||{}).textContent||""}));
+    if(!msgs.length)return;
+    const old=list.find(c=>c.id===cur);
+    if(old&&JSON.stringify(old.msgs)===JSON.stringify(msgs))return;
+    if(!cur)cur=Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+    const first=msgs.find(m=>m.r==="user"&&(m.t||m.a.length))||msgs[0];
+    const c={id:cur,title:(first.t||first.a.join(", ")).replace(/\s+/g," ").slice(0,60),at:Date.now(),msgs,history:slim(history)};
+    list=[c,...list.filter(x=>x.id!==c.id)].slice(0,50);persist();
+  }
+  new MutationObserver(()=>{
+    if(loading)return;
+    if(!chat.querySelector(".msg.user,.msg.bot")){if(cur){cur="";persist()}return}
+    clearTimeout(timer);timer=setTimeout(save,700);
+  }).observe(chat,{childList:true,subtree:true,characterData:true});
+  addEventListener("pagehide",()=>{if(timer)save()});
+  const blocked=()=>{if(busy)toast(ar()?"استنى الرد يخلص أو وقّفه":"Wait for the reply or stop it");return busy};
+  function show(c){
+    loading=true;chat.innerHTML="";cur=c?c.id:"";history=c?c.history.slice():[];
+    if(c)c.msgs.forEach(m=>{const d=addMsg(m.r,m.t,m.a.map(n=>({name:n,url:""}))),mt=d.querySelector(".mt");if(mt)mt.textContent=m.h});
+    persist();setTimeout(()=>{loading=false;chat.scrollTop=1e9},0);
+  }
+  const panel=el("div");panel.id="hist";panel.hidden=true;
+  const box=el("aside"),head=el("div","hhead"),title=el("b"),close=el("button","hx","×"),add=el("button","hnew"),find=el("input"),items=el("div","hlist");
+  close.type=add.type="button";find.type="search";find.dir="auto";head.append(title,close);box.append(head,add,find,items);panel.append(box);document.body.append(panel);
+  function draw(){
+    const q=find.value.trim().toLowerCase();
+    const L=list.filter(c=>!q||c.msgs.some(m=>m.t.toLowerCase().includes(q)));
+    items.replaceChildren(...L.map(c=>{
+      const row=el("div","hrow"+(c.id===cur?" on":"")),open=el("button","hopen"),del=el("button","hx","×");open.type=del.type="button";
+      const name=el("span","",c.title||"…");name.dir="auto";
+      open.append(name,el("small","",new Date(c.at).toLocaleString("en-GB",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"})));
+      open.onclick=()=>{if(blocked())return;if(timer)save();show(c);panel.hidden=true};
+      del.setAttribute("aria-label",ar()?"مسح":"Delete");
+      del.onclick=()=>{if(blocked()||!confirm(ar()?"أمسح المحادثة دي؟":"Delete this chat?"))return;list=list.filter(x=>x.id!==c.id);if(c.id===cur)show(null);else persist();draw()};
+      row.append(open,del);return row;
+    }));
+    if(!L.length)items.append(el("p","",ar()?"مفيش محادثات":"No chats yet"));
+  }
+  function openPanel(){if(timer)save();const a=ar();box.dir=a?"rtl":"ltr";title.textContent=a?"سجل المحادثات":"Chat history";add.textContent=a?"+ محادثة جديدة":"+ New chat";find.placeholder=a?"دوّر في المحادثات...":"Search chats...";find.value="";draw();panel.hidden=false}
+  function newChat(){if(blocked())return;if(timer)save();show(null);panel.hidden=true;$("txt").focus()}
+  close.onclick=()=>panel.hidden=true;panel.onclick=e=>{if(e.target===panel)panel.hidden=true};
+  add.onclick=newChat;find.oninput=draw;
+  addEventListener("keydown",e=>{if(e.key==="Escape")panel.hidden=true});
+  const clr=$("cvClr");
+  [["cvNew",newChat,"محادثة جديدة",'<path d="M12 5v14M5 12h14"/>'],["cvHist",openPanel,"سجل المحادثات",'<path d="M3 12a9 9 0 1 0 3-6.7M3 4v5h5M12 8v4l3 2"/>']].forEach(([id,fn,label,path])=>{
+    const b=el("button");b.id=id;b.type="button";b.title=label;b.setAttribute("aria-label",label);b.innerHTML='<svg viewBox="0 0 24 24">'+path+"</svg>";b.onclick=fn;clr.before(b)});
+  clr.onclick=()=>{if(blocked()||!confirm(ar()?"أمسح المحادثة دي من السجل؟":"Delete this chat?"))return;clearTimeout(timer);timer=0;list=list.filter(x=>x.id!==cur);show(null)};
+  const last=list.find(c=>c.id===cur);if(last)show(last);
+})();
 </script>
 </body>
 </html>
